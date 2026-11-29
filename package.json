@@ -2,9 +2,11 @@
   "name": "cm-padel",
   "private": true,
   "description": "CM Padel Academy booking app. index.html is the app; api/email.js sends the automatic emails.",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
-    "firebase-admin": "14.5.0",
+    "firebase-admin": "13.10.0",
     "nodemailer": "10.3.1"
   }
 }

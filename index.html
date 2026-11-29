@@ -181,6 +181,7 @@ input[type=text],input[type=email],input[type=tel],input[type=number],input[type
 .notice{border-left:3px solid var(--warn);background:var(--warn-soft);padding:12px 14px;border-radius:0 8px 8px 0}
 .switch{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;flex-wrap:wrap;align-self:flex-start}
 .switch input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.switch.long{flex-wrap:nowrap;align-items:flex-start;line-height:1.45}.switch.long input{flex:none;margin-top:2px}
 
 /* sessions and courts */
 .day{display:flex;flex-direction:column;gap:8px}
@@ -200,6 +201,23 @@ input[type=text],input[type=email],input[type=tel],input[type=number],input[type
 .court+.court{border-top:1px solid var(--line)}
 .court.locked .cinfo,.court.locked svg{opacity:.5}
 .cinfo{display:flex;flex-direction:column;gap:1px;min-width:0}
+.court.pc{cursor:pointer}
+.court.pc:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.whobtn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:2px 0;background:none;border:0;color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.whobtn .chev{width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.whobtn[aria-expanded="true"] .chev{transform:rotate(-135deg) translate(-1px,-1px)}
+.roster{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 20px;margin-top:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ink) 3%,transparent);cursor:default}
+.roster .lbl{margin-bottom:6px}
+.who{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.who li{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}
+.who li span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .av{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--ink)}
+.who li.you .av{background:var(--accent);color:var(--accent-ink)}
+.who li.you{font-weight:600}
+.who.wl{counter-reset:w}
+.who.wl li::before{counter-increment:w;content:counter(w) ".";min-width:1.4em;color:var(--muted);font-size:13px}
+.roster .rule{grid-column:1/-1;margin:0;padding-top:8px;border-top:1px solid var(--line)}
+.btn.cancel{background:transparent;color:var(--danger);border-color:var(--danger)}
 .cinfo b{font-weight:600}
 .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .acts select{width:auto;max-width:180px;padding:6px 9px;font-size:13.5px}
@@ -237,6 +255,11 @@ form.addp{display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,1fr) auto
 .checks{display:flex;flex-wrap:wrap;gap:4px 12px}
 .checks label{display:flex;gap:4px;align-items:center;font-weight:600;font-size:14px;cursor:pointer}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--danger-soft);padding:8px 10px;border-radius:8px;font-size:14px}
+.pop{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:calc(76px + env(safe-area-inset-top,0px));z-index:31;width:min(360px,calc(100vw - 32px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.28);display:grid;gap:6px;animation:popin .25s ease-out}
+.pop b{font-size:15px}.pop p{margin:0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.pop-btns{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:2px}
+@keyframes popin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:30;max-width:calc(100vw - 32px)}
 
 @media (max-width:640px){
@@ -371,6 +394,7 @@ setTimeout(function(){if(window.__appReady)return;var m=document.querySelector('
 </script>
 <div id="app"></div>
 <div id="toast" class="toast" hidden></div>
+<div id="pop" class="pop" role="status" aria-live="polite" hidden></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
@@ -422,7 +446,7 @@ function range(levels){
   if(idx.length===LEVELS.length) return 'All levels';
   return idx.map(i=>LEVELS[i]).join('/');
 }
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3600)}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,Math.max(3600,String(msg).length*70))}
 const LOCK='<svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><rect x="1" y="5" width="9" height="7" rx="1.5" fill="currentColor"/><path d="M3 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 const stamp=ts=>{const d=new Date(ts);return `${new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short'}).format(d)}, ${fmtTime(d)}`};
 const nl=s=>esc(s).replace(/\n/g,'<br>');
@@ -448,10 +472,11 @@ function friendly(e){
 /* ---------- state ---------- */
 /* The weekly schedule is fixed and lives in the app itself, so the slots always show (no database setup needed). */
 const FIXED=()=>DEFAULT_SESSIONS.map(s=>({id:s.id,title:s.title,dow:s.dow,time:s.time,dur:s.dur,price:s.price,courts:s.courts.map(l=>({levels:[...l]}))}));
-const S={weekly:FIXED(),book:{},users:[],matches:[],messages:[],settings:{},bans:[]};
+const S={weekly:FIXED(),book:{},users:[],matches:[],messages:[],settings:{},bans:[],names:{}};
+let namesReady=false, nameSent='';
 let me=null, unsubs=[], profileUnsub=null, seeded=false;
 const marking=new Set();
-const view={screen:'boot',tab:'sessions',filter:'all',confirm:null,showLocked:true,msgTo:'all',note:null,noteKind:'ok',prefill:''};
+const view={screen:'boot',tab:'sessions',filter:'all',confirm:null,showLocked:true,msgTo:'all',note:null,noteKind:'ok',prefill:'',who:{}};
 const isCoach=p=>p?.role==='coach';
 const P=id=>id&&me&&id===me.id?me:S.users.find(u=>u.id===id);
 const W=id=>S.weekly.find(w=>w.id===id);
@@ -493,10 +518,31 @@ function toLabel(t){return t.type==='all'?'All players':t.type==='coaches'?'Coac
 const senderName=m=>m.from===SYSTEM?ACADEMY:(m.fromName||P(m.from)?.name||'Coach');
 
 /* ---------- live data from Firestore ---------- */
-function stopData(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];S.weekly=FIXED();S.book={};S.users=[];S.matches=[];S.messages=[];S.settings={};S.bans=[]}
+/* Pop-up when a new message arrives (and once after signing in, if there are unread ones). */
+let popSince=0, popped=new Set(), popTimer=null;
+const myNewMsg=m=>me&&m.from!==me.id&&!(m.read||[]).includes(me.id)&&(isCoach(me)?m.to?.type==='coaches':seesMsg(m,me));
+const onMessages=()=>view.screen==='inbox'||(view.screen==='coach'&&view.tab==='messages');
+function checkNewMessages(){
+  if(!me||!popSince) return;
+  const fresh=S.messages.filter(m=>myNewMsg(m)&&(m.at||0)>=popSince&&!popped.has(m.id)).sort((a,b)=>a.at-b.at);
+  fresh.forEach(m=>popped.add(m.id));
+  if(!fresh.length||onMessages()) return;
+  const m=fresh[fresh.length-1];
+  showPop(fresh.length>1?`${fresh.length} new messages`:`New message from ${senderName(m)}`,fresh.length>1?'':m.text);
+}
+function showPop(title,text){
+  const el=document.getElementById('pop');if(!el)return;
+  el.innerHTML=`<b>${esc(title)}</b>${text?`<p>${esc(text.length>160?text.slice(0,157)+'…':text)}</p>`:''}<div class="pop-btns"><button class="btn sm" data-act="popopen">Open messages</button><button class="link" data-act="popclose">Dismiss</button></div>`;
+  el.hidden=false;clearTimeout(popTimer);popTimer=setTimeout(()=>{el.hidden=true},15000);
+}
+function hidePop(){const el=document.getElementById('pop');if(el)el.hidden=true;clearTimeout(popTimer)}
+function stopData(){popSince=0;hidePop();unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];S.weekly=FIXED();S.book={};S.users=[];S.matches=[];S.messages=[];S.settings={};S.bans=[];S.names={};namesReady=false;nameSent=''}
 function listen(q,cb){unsubs.push(onSnapshot(q,cb,err=>{console.error(err);toast(friendly(err))}))}
 function startData(){
   stopData();seeded=false;
+  const since=popSince=Date.now();popped=new Set();
+  setTimeout(()=>{if(popSince!==since||!me||onMessages())return;const n=S.messages.filter(myNewMsg);n.forEach(m=>popped.add(m.id));
+    if(n.length) showPop(`You have ${n.length} unread message${n.length>1?'s':''}`,n.length===1?`From ${senderName(n[0])}: ${n[0].text}`:'')},2500);
   /* Academy info (address, contact). Quietly skipped if the database rules don't allow it yet. */
   unsubs.push(onSnapshot(doc(db,'settings','academy'),s=>{S.settings=s.exists()?s.data():{};refresh()},err=>console.warn('settings',err?.code)));
   /* Keep a copy of the fixed schedule in the database for reference. The app never reads it. */
@@ -507,6 +553,12 @@ function startData(){
     S.book={};snap.docs.forEach(d=>{const x=d.data();S.book[`${x.wid}@${x.date}#${x.court}`]={in:x.in||[],wait:x.wait||[],up:x.up||[]}});refresh();
   });
   listen(collection(db,'matches'),snap=>{S.matches=snap.docs.map(d=>({id:d.id,...d.data()})).map(m=>({...m,in:m.in||[],wait:m.wait||[],up:m.up||[]}));refresh()});
+  /* Player names (name only) so players can see who else is booked. Quietly skipped if the rules don't allow it yet. */
+  if(!isCoach(me)) unsubs.push(onSnapshot(collection(db,'names'),snap=>{
+    S.names={};snap.docs.forEach(d=>{S.names[d.id]=d.data().name||''});
+    if(!snap.metadata?.fromCache){namesReady=true;syncName()}
+    refresh();
+  },err=>console.warn('names',err?.code)));
   if(isCoach(me)){
     unsubs.push(onSnapshot(collection(db,'bans'),snap=>{S.bans=snap.docs.map(d=>({id:d.id,...d.data()}));refresh()},err=>console.warn('bans',err?.code)));
   }else{
@@ -516,14 +568,23 @@ function startData(){
   }
   if(isCoach(me)){
     listen(collection(db,'users'),snap=>{S.users=snap.docs.map(d=>({id:d.id,...d.data()}));refresh()});
-    listen(collection(db,'messages'),snap=>{S.messages=snap.docs.map(d=>({id:d.id,...d.data()}));refresh()});
+    listen(collection(db,'messages'),snap=>{S.messages=snap.docs.map(d=>({id:d.id,...d.data()}));checkNewMessages();refresh()});
   }else{
     const parts={pub:[],mine:[]};
-    const merge=()=>{const m=new Map();[...parts.pub,...parts.mine].forEach(x=>m.set(x.id,x));S.messages=[...m.values()];refresh()};
+    const merge=()=>{const m=new Map();[...parts.pub,...parts.mine].forEach(x=>m.set(x.id,x));S.messages=[...m.values()];checkNewMessages();refresh()};
     listen(query(collection(db,'messages'),where('private','==',false)),snap=>{parts.pub=snap.docs.map(d=>({id:d.id,...d.data()}));merge()});
     listen(query(collection(db,'messages'),where('audience','array-contains','u:'+me.id)),snap=>{parts.mine=snap.docs.map(d=>({id:d.id,...d.data()}));merge()});
   }
 }
+/* Keep my entry in the public names list up to date. */
+function syncName(){
+  if(!me||isCoach(me)||!namesReady||!me.name) return;
+  if(S.names[me.id]===me.name||nameSent===me.name) return;
+  nameSent=me.name;
+  setDoc(doc(db,'names',me.id),{name:me.name}).catch(e=>{nameSent='';console.warn('name',e?.code)});
+}
+const nameOf=id=>id===me?.id?'You':(S.names[id]||P(id)?.name||'Player');
+const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
 function scheduleIsStandard(cur){
   if(cur.length!==DEFAULT_SESSIONS.length) return false;
   return DEFAULT_SESSIONS.every(d=>{const w=cur.find(x=>x.id===d.id);return w&&w.title===d.title&&w.dow===d.dow&&w.time===d.time&&w.dur===d.dur&&w.price===d.price
@@ -581,6 +642,7 @@ async function enter(u){
     }
     had=true;
     me={id:u.uid,...s.data()};
+    syncName();
     if(first||me.role!==lastRole){
       lastRole=me.role;startData();
       view.screen=isCoach(me)?'coach':'training';view.tab='sessions';view.note=null;
@@ -592,14 +654,14 @@ async function enter(u){
 /* ---------- writes ---------- */
 function promoteE(e,cap){const moved=[];while(e.in.length<cap&&e.wait.length){const id=e.wait.shift();e.in.push(id);e.up.push(id);moved.push(id)}return moved}
 async function courtTx(o,i,fn){
-  const ref=doc(db,'bookings',bid(o,i));
+  const id=bid(o,i), ref=doc(db,'bookings',id);
   return runTransaction(db,async tx=>{
     const s=await tx.get(ref), d=s.exists()?s.data():{};
     const e={in:[...(d.in||[])],wait:[...(d.wait||[])],up:[...(d.up||[])]};
     const res=fn(e)||{};
     if(res.ok) tx.set(ref,{wid:o.w.id,date:o.date,court:i,in:e.in,wait:e.wait,up:e.up});
     return res;
-  });
+  }).then(r=>{if(r?.ok)pingMail('bookings',id);return r});
 }
 async function matchTx(m,fn){
   const ref=doc(db,'matches',m.id);
@@ -609,13 +671,20 @@ async function matchTx(m,fn){
     const res=fn(e)||{};
     if(res.ok) tx.update(ref,{in:e.in,wait:e.wait,up:e.up});
     return res;
-  });
+  }).then(r=>{if(r?.ok)pingMail('matches',m.id);return r});
 }
 /* Messages a coach's actions send automatically. Students can't send these, so only coach actions trigger them. */
 async function notify(uid,text){
   if(!isCoach(me)||!uid) return;
   try{await addDoc(collection(db,'messages'),{from:SYSTEM,fromName:ACADEMY,by:me.id,private:true,audience:['u:'+uid],to:{type:'player',id:uid,name:P(uid)?.name||''},text,at:Date.now(),read:[]})}
   catch(e){console.error(e)}
+}
+/* Asks the email service (api/email.js on Vercel) to check a court or match. Anyone who has just joined
+   its waitlist, or just moved up from it, gets an email and a message here. Quietly does nothing if the
+   email service isn't set up. */
+function pingMail(col,id){
+  const u=auth.currentUser;if(!u||!id)return;
+  u.getIdToken().then(t=>fetch('/api/email',{method:'POST',keepalive:true,headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({action:'sync',col,id})})).catch(()=>{});
 }
 async function run(promise){try{const r=await promise;if(r?.msg)toast(r.msg);return r}catch(e){console.error(e);toast(friendly(e))}}
 
@@ -624,7 +693,7 @@ function bookCourt(o,i){
   const w=whereIs(o,me.id);if(w) return toast(`You're already on Court ${w.i+1} for this session.`);
   return run(courtTx(o,i,e=>{
     if(e.in.includes(me.id)||e.wait.includes(me.id)) return {msg:'You\'re already on this court.'};
-    if(e.in.length<PER_COURT){e.in.push(me.id);return {ok:1,msg:`Booked: ${oLabel(o,i)}`}}
+    if(e.in.length<PER_COURT){e.in.push(me.id);return {ok:1,msg:`Booked: ${oLabel(o,i)}.${hoursTo(o)<CANCEL_HOURS?` It starts in less than ${CANCEL_HOURS} hours, so it can't be cancelled.`:''}`}}
     if(e.wait.length<WAIT_MAX){e.wait.push(me.id);return {ok:1,msg:`Court ${i+1} is full. You're #${e.wait.length} of ${WAIT_MAX} on the waitlist.`}}
     return {msg:`Court ${i+1} and its waitlist are full.`};
   }));
@@ -647,7 +716,7 @@ async function coachAdd(o,i,uid){
 async function coachRemove(o,i,uid){
   const p=P(uid);let moved=[];
   const r=await run(courtTx(o,i,e=>{e.in=e.in.filter(x=>x!==uid);e.wait=e.wait.filter(x=>x!==uid);e.up=e.up.filter(x=>x!==uid);moved=promoteE(e,PER_COURT);return {ok:1,msg:`${p?.name} removed from Court ${i+1}.`}}));
-  if(r?.ok){notify(uid,`${me.name} removed you from ${oLabel(o,i)}.`);moved.forEach(id=>notify(id,`A spot opened on ${oLabel(o,i)}. You've moved up from the waitlist and are now booked.`))}
+  if(r?.ok) notify(uid,`${me.name} removed you from ${oLabel(o,i)}.`);
 }
 function bookMatch(m){
   if(!m.levels.includes(me.level)) return toast('This match is not open to your level.');
@@ -677,7 +746,7 @@ async function coachMatchAdd(m,uid){
 async function coachMatchRemove(m,uid){
   const p=P(uid);let moved=[];
   const r=await run(matchTx(m,e=>{e.in=e.in.filter(x=>x!==uid);e.wait=e.wait.filter(x=>x!==uid);e.up=e.up.filter(x=>x!==uid);moved=promoteE(e,e.spots);return {ok:1,msg:`${p?.name} removed.`}}));
-  if(r?.ok){notify(uid,`${me.name} removed you from ${mLabel(m)}.`);moved.forEach(id=>notify(id,`A spot opened in ${mLabel(m)}. You've moved up from the waitlist and are now booked.`))}
+  if(r?.ok) notify(uid,`${me.name} removed you from ${mLabel(m)}.`);
 }
 async function deleteBookings(wid,court){
   const q=court==null?query(collection(db,'bookings'),where('wid','==',wid)):query(collection(db,'bookings'),where('wid','==',wid),where('court','==',court));
@@ -705,10 +774,10 @@ async function cleanUpOrphans(){
       if(date>=ymd(new Date())) promoteE(e,PER_COURT).forEach(id=>moved.push([id,label]));
       tx.update(ref,e);
     });
+    pingMail('bookings',ref.id);
   }
   for(const m of ms) await matchTx(m,e=>{e.in=keep(e.in);e.wait=keep(e.wait);e.up=keep(e.up);promoteE(e,e.spots).forEach(id=>moved.push([id,mLabel(m)]));return {ok:1}});
   if(msgs.length){const b=writeBatch(db);msgs.forEach(m=>b.delete(doc(db,'messages',m.id)));await b.commit()}
-  moved.forEach(([id,label])=>notify(id,`A spot opened on ${label}. You've moved up from the waitlist and are now booked.`));
   const parts=[bk.length&&`${bk.length} court${bk.length>1?'s':''}`,ms.length&&`${ms.length} match${ms.length>1?'es':''}`,msgs.length&&`${msgs.length} message${msgs.length>1?'s':''}`].filter(Boolean);
   toast(`Cleaned up ${parts.join(', ')}.`);
 }
@@ -727,6 +796,7 @@ async function removePlayer(uid,ban){
       if(date>=ymd(new Date())) promoteE(x,PER_COURT).forEach(id=>moved.push([id,label]));
       tx.update(ref,x);
     });
+    pingMail('bookings',ref.id);
   }
   for(const m of S.matches) if(m.in.includes(uid)||m.wait.includes(uid)||m.up.includes(uid))
     await matchTx(m,x=>{x.in=leave(x.in);x.wait=leave(x.wait);x.up=leave(x.up);promoteE(x,x.spots).forEach(id=>moved.push([id,mLabel(m)]));return {ok:1}});
@@ -745,8 +815,8 @@ async function removePlayer(uid,ban){
     }
   }
   await deleteDoc(doc(db,'removed',uid)).catch(()=>{});
+  await deleteDoc(doc(db,'names',uid)).catch(()=>{});
   await deleteDoc(doc(db,'users',uid));
-  moved.forEach(([id,label])=>notify(id,`A spot opened on ${label}. You've moved up from the waitlist and are now booked.`));
 }
 async function claimCoach(uid,code){
   try{await updateDoc(doc(db,'users',uid),{role:'coach',coachCode:code,wantsCoach:false});return true}
@@ -806,6 +876,34 @@ function courtRow(o,i,actions,locked=false,extra=''){
     ${extra}
   </div>`;
 }
+/* Who's booked and who's waiting. Opens when the card is tapped; open by default on courts you're on. */
+const whoOpen=(key,mine)=>key in view.who?view.who[key]:mine;
+function cancelBy(start){
+  const cut=start-CANCEL_HOURS*H;
+  return cut>Date.now()
+    ?`Free cancellation until ${new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short'}).format(new Date(cut))}, ${fmtTime(new Date(cut))}.`
+    :`Less than ${CANCEL_HOURS} hours to go, so this booking can't be cancelled. Message your coach if you can't make it.`;
+}
+function roster(e,cap,start){
+  const li=id=>`<li class="${id===me.id?'you':''}"><span class="av" aria-hidden="true">${esc(initials(id===me.id?me.name:nameOf(id)))}</span><span>${esc(nameOf(id))}</span></li>`;
+  const booked=e.in.includes(me.id);
+  return `<div class="roster">
+    <div><div class="lbl">Booked · ${e.in.length}/${cap}</div>${e.in.length?`<ul class="who">${e.in.map(li).join('')}</ul>`:'<p class="fine">No one yet.</p>'}</div>
+    <div><div class="lbl">Waitlist · ${e.wait.length}/${WAIT_MAX}</div>${e.wait.length?`<ol class="who wl">${e.wait.map(li).join('')}</ol>`:'<p class="fine">Nobody waiting.</p>'}</div>
+    ${booked?`<p class="fine rule">${cancelBy(start)}</p>`:''}
+  </div>`;
+}
+const whoBtn=(key,open)=>`<button class="whobtn" data-act="who" data-who="${key}" aria-expanded="${open}">${open?'Hide players':"See who's booked"}<i class="chev" aria-hidden="true"></i></button>`;
+function playerCourtRow(o,i,locked){
+  const c=o.w.courts[i], e=peek(ck(o,i)), key=`c:${o.key}:${i}`;
+  const open=whoOpen(key,e.in.includes(me.id)||e.wait.includes(me.id));
+  return `<div class="court pc${locked?' locked':''}" data-act="who" data-who="${key}">
+    ${courtSvg(e.in.length)}
+    <div class="cinfo"><div class="row"><b>Court ${i+1}</b><span class="lv">${range(c.levels)}</span></div><span class="fine">${spots(e)}</span>${whoBtn(key,open)}</div>
+    <div class="acts">${locked?lockPill():courtActions(o,i)}</div>
+    ${open?roster(e,PER_COURT,o.start):''}
+  </div>`;
+}
 const lockPill=()=>`<span class="pill">${LOCK}${me.level?`Not open to ${me.level}`:'Needs a level'}</span>`;
 
 /* ---------- home-screen pieces ---------- */
@@ -859,7 +957,7 @@ function screenTraining(){
   const um=upcomingMatches(), mFrom=um.length?Math.min(...um.map(m=>m.price)):null;
   const addr=S.settings.address, phone=S.settings.phone;
   const next=nx
-    ?`<div class="nextup"><span class="lbl">Next up</span><div class="nx-main"><b>${esc(nx.title)}</b><span class="s">${esc(nx.sub)}</span></div><button class="btn light sm" data-act="go" data-s="${nx.go}">View booking</button>${up.length>1?`<span class="more">+ ${up.length-1} more booking${up.length>2?'s':''}</span>`:''}</div>`
+    ?`<div class="nextup"><span class="lbl">Next up</span><div class="nx-main"><b>${esc(nx.title)}</b><span class="s">${esc(nx.sub)}</span></div><button class="btn light sm" data-act="go" data-s="${nx.go}">View or cancel</button>${up.length>1?`<span class="more">+ ${up.length-1} more booking${up.length>2?'s':''}</span>`:''}</div>`
     :`<div class="nextup"><span class="lbl">Next up</span><div class="nx-main"><b>Nothing booked yet</b><span class="s">${me.level?'Pick a court below to get started.':'Your coach will set your level soon. Then you can start booking.'}</span></div>${me.level?'<button class="btn light sm" data-act="go" data-s="group">Book a court</button>':''}</div>`;
   return `<main class="gut"><div class="wrap stack">
     <section class="welcome"><div class="welcome-in">
@@ -877,7 +975,6 @@ function screenTraining(){
           <h2>Group training</h2>
           <p class="muted">${[...new Set(S.weekly.map(w=>w.title))].map(esc).join(' and ')||'Coached sessions'}, with players at your level.</p>
           <p class="meta">${S.weekly.length?`${days} · ${PER_COURT} players per court`:'Sessions coming soon'}</p>
-          ${me.level&&forMe.length?`<span class="chip-n">${forMe.length} session${forMe.length>1?'s':''} open for ${me.level}</span>`:''}
           <span class="go">Choose group training →</span>
         </div>
       </button>
@@ -913,9 +1010,12 @@ function screenTraining(){
 }
 function courtActions(o,i){
   const e=peek(ck(o,i)), w=whereIs(o,me.id), d=`data-key="${o.key}" data-c="${i}"`;
-  if(w&&w.i===i&&w.state==='in')
-    return (e.up.includes(me.id)?'<span class="pill warn">Moved up from waitlist</span>':'')+'<span class="pill ok">Booked</span>'+
-      (hoursTo(o)>=CANCEL_HOURS?`<button class="btn ghost sm" data-act="cancel" ${d}>Cancel</button>`:'<span class="fine">Cancellation closed</span>');
+  if(w&&w.i===i&&w.state==='in'){
+    const head=(e.up.includes(me.id)?'<span class="pill warn">Moved up from waitlist</span>':'')+'<span class="pill ok">Booked</span>';
+    if(hoursTo(o)<CANCEL_HOURS) return head+'<span class="pill">Cancellation closed</span>';
+    if(view.confirm===`x:${o.key}:${i}`) return `<span class="fine">Cancel this booking?</span><button class="btn danger sm" data-act="cancel" ${d}>Yes, cancel</button><button class="btn ghost sm" data-act="keep">Keep it</button>`;
+    return head+`<button class="btn cancel sm" data-act="askcancel" data-x="x:${o.key}:${i}">Cancel booking</button>`;
+  }
   if(w&&w.i===i) return `<span class="pill">#${e.wait.indexOf(me.id)+1} on waitlist</span><button class="btn ghost sm" data-act="leave" ${d}>Leave</button>`;
   if(w) return '';
   if(e.in.length>=PER_COURT) return e.wait.length>=WAIT_MAX?'<span class="pill">Waitlist full</span>':`<button class="btn outline sm" data-act="book" ${d}>Join waitlist</button>`;
@@ -926,7 +1026,7 @@ function screenGroup(){
   const shown=view.showLocked?all:all.filter(mineAt);
   const mine=S.weekly.filter(w=>w.courts.some(c=>fits(c,me))).sort(byWeek);
   const booked=all.filter(o=>whereIs(o,me.id)?.state==='in').length;
-  const card=o=>sessCard(o,o.w.courts.map((c,i)=>fits(c,me)?courtRow(o,i,courtActions(o,i)):view.showLocked?courtRow(o,i,lockPill(),true):'').join(''),!mineAt(o));
+  const card=o=>sessCard(o,o.w.courts.map((c,i)=>fits(c,me)?playerCourtRow(o,i,false):view.showLocked?playerCourtRow(o,i,true):'').join(''),!mineAt(o));
   return `<main class="gut"><div class="wrap stack">
     ${steps(2)}
     <button class="back" data-act="go" data-s="training">← Activities</button>
@@ -955,22 +1055,27 @@ function matchSvg(m){
   });
   return s+'</svg>';
 }
-function matchCard(m,actions,locked=false,extra=''){
-  const s=mStart(m), left=m.spots-m.in.length;
+function matchCard(m,actions,locked=false,extra='',who=false){
+  const s=mStart(m), left=m.spots-m.in.length, key=`m:${m.id}`;
+  const open=who&&whoOpen(key,m.in.includes(me.id)||m.wait.includes(me.id));
   return `<article class="sess${locked?' locked':''}">
     <div class="sess-h">
       <div class="when"><span class="t">${fmtTime(new Date(s))}</span><span class="d">to ${fmtTime(new Date(s+m.dur*60e3))}</span></div>
       <div class="info"><h3>${esc(m.title)}</h3><div class="meta">With ${esc(m.byName||'a coach')} · AED ${m.price} per person</div></div>
     </div>
-    <div class="courtlist"><div class="court${locked?' locked':''}">${matchSvg(m)}
-      <div class="cinfo"><div class="row"><b>${m.spots} player spot${m.spots>1?'s':''}</b><span class="lv">${range(m.levels)}</span></div><span class="fine">${left>0?`${left} of ${m.spots} spots left`:`Full · waitlist ${m.wait.length} of ${WAIT_MAX}`}</span></div>
-      <div class="acts">${actions}</div>${extra}</div></div>
+    <div class="courtlist"><div class="court${locked?' locked':''}${who?' pc':''}"${who?` data-act="who" data-who="${key}"`:''}>${matchSvg(m)}
+      <div class="cinfo"><div class="row"><b>${m.spots} player spot${m.spots>1?'s':''}</b><span class="lv">${range(m.levels)}</span></div><span class="fine">${left>0?`${left} of ${m.spots} spots left`:`Full · waitlist ${m.wait.length} of ${WAIT_MAX}`}</span>${who?whoBtn(key,open):''}</div>
+      <div class="acts">${actions}</div>${extra}${open?roster(m,m.spots,s):''}</div></div>
   </article>`;
 }
 function matchActions(m){
   const d=`data-id="${m.id}"`;
-  if(m.in.includes(me.id)) return (m.up.includes(me.id)?'<span class="pill warn">Moved up from waitlist</span>':'')+'<span class="pill ok">Booked</span>'+
-    ((mStart(m)-Date.now())/H>=CANCEL_HOURS?`<button class="btn ghost sm" data-act="mcancel" ${d}>Cancel</button>`:'<span class="fine">Cancellation closed</span>');
+  if(m.in.includes(me.id)){
+    const head=(m.up.includes(me.id)?'<span class="pill warn">Moved up from waitlist</span>':'')+'<span class="pill ok">Booked</span>';
+    if((mStart(m)-Date.now())/H<CANCEL_HOURS) return head+'<span class="pill">Cancellation closed</span>';
+    if(view.confirm===`x:m:${m.id}`) return `<span class="fine">Cancel this booking?</span><button class="btn danger sm" data-act="mcancel" ${d}>Yes, cancel</button><button class="btn ghost sm" data-act="keep">Keep it</button>`;
+    return head+`<button class="btn cancel sm" data-act="askcancel" data-x="x:m:${m.id}">Cancel booking</button>`;
+  }
   const wi=m.wait.indexOf(me.id);
   if(wi>=0) return `<span class="pill">#${wi+1} on waitlist</span><button class="btn ghost sm" data-act="mleave" ${d}>Leave</button>`;
   if(m.in.length>=m.spots) return m.wait.length>=WAIT_MAX?'<span class="pill">Waitlist full</span>':`<button class="btn outline sm" data-act="mbook" ${d}>Join waitlist</button>`;
@@ -985,7 +1090,7 @@ function screenMatches(){
     <div class="hero"><p class="eyebrow">Coach match</p><h1>Play with a coach</h1><p class="lead">A coach joins the court and plays the match with you.</p></div>
     <label class="switch"><input type="checkbox" id="showlocked" data-act="showlocked" ${view.showLocked?'checked':''}>Show matches I can't book <span class="pill warn">Testing</span></label>
     ${me.level?'':'<div class="notice"><b>Your coach hasn\'t set your level yet.</b> Once they do, matches for your level will show here.</div>'}
-    ${dayList(list,o=>ok(o.m)?matchCard(o.m,matchActions(o.m)):matchCard(o.m,lockPill(),true),'No coach matches for your level yet. Your coaches will message you when one is added.')}
+    ${dayList(list,o=>ok(o.m)?matchCard(o.m,matchActions(o.m),false,'',true):matchCard(o.m,lockPill(),true,'',true),'No coach matches for your level yet. Your coaches will message you when one is added.')}
     <p class="fine">Free cancellation up to ${CANCEL_HOURS} hours before the start. If a match is full, join the waitlist (up to ${WAIT_MAX} people): the first person waiting gets the next spot automatically.</p>
   </div></main>`;
 }
@@ -1092,6 +1197,10 @@ function coachAnalytics(){
       <section class="panel"><h3>Most active players</h3><p class="fine">Sessions and matches played in the last 30 days</p>
         ${top.length?`<ul class="plist">${top.map(([id,n])=>`<li><span>${esc(P(id).name)} <span class="lv">${P(id).level||'–'}</span></span><b>${n}</b></li>`).join('')}</ul>`:'<p class="muted">Nothing played yet in the last 30 days.</p>'}</section>
     </div>
+    <section class="panel stack" style="gap:10px"><h3>Monthly email report</h3>
+      <p class="muted">On the 1st of every month, each coach is emailed last month's analytics: how full every session was, and how many sessions every player booked, with a spreadsheet of all players attached.</p>
+      <div class="toolbar"><button class="btn sm" data-act="mailreport" id="mr-go">Email me this month so far</button><button class="link" data-act="account">Email settings</button></div>
+    </section>
     ${academyForm()}`;
 }
 function coachWeekly(){
@@ -1214,6 +1323,13 @@ function screenAccount(){
       <p class="err" id="pf-err" role="alert" hidden></p>
       <div><button class="btn" type="submit" id="pf-go">Save changes</button></div>
     </form>
+    <section class="slotcard">
+      <h3>Email notifications</h3>
+      ${isCoach(me)
+        ?`<label class="switch long"><input type="checkbox" data-act="mailpref" data-f="mailMonthly" ${me.mailMonthly===false?'':'checked'}><span>Email me the monthly analytics report on the 1st of each month</span></label>`
+        :`<label class="switch long"><input type="checkbox" data-act="mailpref" data-f="mailWaitlist" ${me.mailWaitlist===false?'':'checked'}><span>Email me about waitlists: when I join one, and when I move up and get a spot</span></label>`}
+      <p class="fine">Emails go to ${esc(me.email||auth.currentUser?.email||'')}. ${isCoach(me)?'':'Waitlist updates also appear in Messages either way.'}</p>
+    </section>
     ${isCoach(me)?'':`<form class="slotcard" id="becomecoach">
       <h3>Coach access</h3>
       <p class="muted">Coaches manage sessions, player levels, matches and messages. Enter the coach code from the academy to turn this into a coach account.</p>
@@ -1401,12 +1517,25 @@ document.addEventListener('click',async e=>{
     case 'resendlink': {const u=auth.currentUser;if(!u)return;try{await sendEmailVerification(u);toast(`Email sent again to ${u.email}.`)}catch(x){toast(friendly(x))}return}
     case 'tab': view.tab=b.dataset.tab;view.confirm=null;render();return;
     case 'inbox': return go('inbox');
+    case 'popclose': hidePop();return;
+    case 'popopen': hidePop();if(isCoach(me)){view.tab='messages';return go('coach')}return go('inbox');
+    case 'mailreport': {
+      const u=auth.currentUser;if(!u)return;busy('mr-go',true,'Sending…');
+      try{const t=await u.getIdToken();
+        const r=await fetch('/api/email',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t},body:JSON.stringify({action:'report'})});
+        const j=await r.json().catch(()=>({}));
+        toast(j.msg||j.error||(r.status===404?'The email service isn\'t on the website yet. Upload the api folder, package.json and vercel.json to GitHub.':'Couldn\'t send the report. Try again in a minute.'))}
+      catch(x){toast('Couldn\'t reach the email service. Check your connection and try again.')}
+      busy('mr-go',false,'Email me this month so far');return}
     case 'book': if(o)bookCourt(o,i);return;
-    case 'cancel': if(o)cancelCourt(o,i);return;
+    case 'cancel': view.confirm=null;if(o)cancelCourt(o,i);return;
+    case 'askcancel': view.confirm=b.dataset.x;render();return;
+    case 'keep': view.confirm=null;render();return;
+    case 'who': {const k=b.dataset.who;if(!k)return;const el=b.closest('.court');const open=!!el?.querySelector('.roster');view.who[k]=!open;render();return}
     case 'leave': if(o)leaveCourt(o,i);return;
     case 'remove': if(o)coachRemove(o,i,b.dataset.uid);return;
     case 'mbook': if(m)bookMatch(m);return;
-    case 'mcancel': if(m)cancelMatch(m);return;
+    case 'mcancel': view.confirm=null;if(m)cancelMatch(m);return;
     case 'mleave': if(m)leaveMatch(m);return;
     case 'mremove': if(m)coachMatchRemove(m,b.dataset.uid);return;
     case 'mcx': view.confirm='m:'+b.dataset.id;break;
@@ -1456,6 +1585,8 @@ document.addEventListener('change',async e=>{
     run(updateDoc(doc(db,'weekly',w.id),{courts}));return}
   if(a==='filter'){view.filter=t.value;render();return}
   if(a==='showlocked'){view.showLocked=t.checked;render();return}
+  if(a==='mailpref'){const f=t.dataset.f;if(!['mailWaitlist','mailMonthly'].includes(f))return;
+    run(updateDoc(doc(db,'users',me.id),{[f]:t.checked}).then(()=>({msg:t.checked?'Emails turned on.':'Emails turned off.'})));return}
 });
 document.addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1548,6 +1679,7 @@ document.addEventListener('submit',async e=>{
       const uid=me.id;
       if(profileUnsub){profileUnsub();profileUnsub=null}
       stopData();
+      await deleteDoc(doc(db,'names',uid)).catch(()=>{});
       await deleteDoc(doc(db,'users',uid)).catch(e=>console.warn('profile not deleted',e?.code));
       view.screen='signin';view.confirm=null;view.note='Your account has been deleted.';view.noteKind='ok';view.prefill='';
       me=null;

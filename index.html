@@ -597,10 +597,41 @@ async function seedWeekly(existing=[]){
   try{await b.commit()}catch(e){seeded=false;console.warn('schedule',e?.code)}
 }
 
+/* ---------- coach code ----------
+   Coaches enter the coach code every time they sign in. The database rules check the code (it is never in
+   this page) and only give coach powers while it matches the current sign-in. */
+let coachUnlocked=false, coachChecking=false, pendingCode='';
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function authTimeOf(u){const r=await u.getIdTokenResult();return Number(r.claims.auth_time)}
+async function unlockValid(u){
+  try{const s=await getDoc(doc(db,'coachUnlock',u.uid));return s.exists()&&Number(s.data().authTime)===await authTimeOf(u)}catch(e){return false}
+}
+async function tryUnlock(u,code){
+  code=normCode(code);if(!u||!code)return false;
+  try{await setDoc(doc(db,'coachUnlock',u.uid),{code,authTime:await authTimeOf(u),at:Date.now()});return true}
+  catch(e){console.warn('coach code not accepted',e?.code);return false}
+}
+async function gateCoach(u){
+  coachChecking=true;render();
+  let ok=await unlockValid(u), err=null;
+  if(!ok&&pendingCode){ok=await tryUnlock(u,pendingCode);if(!ok)err='That coach code isn\'t right. Check it with the academy and try again.'}
+  pendingCode='';coachChecking=false;
+  if(!me||auth.currentUser?.uid!==u.uid) return;
+  view.codeErr=err;
+  if(ok){coachUnlocked=true;openApp()}else{render();window.scrollTo(0,0)}
+}
+function openApp(){
+  if(pendingCode&&!isCoach(me)) toast('This is a player account, so no coach code is needed. To become a coach, go to Account → Coach access.');
+  pendingCode='';
+  startData();
+  view.screen=isCoach(me)?'coach':'training';view.tab='sessions';view.note=null;
+  render();window.scrollTo(0,0);
+}
+
 /* ---------- sign-in state ---------- */
 onAuthStateChanged(auth,async u=>{
   if(profileUnsub){profileUnsub();profileUnsub=null}
-  stopData();me=null;
+  stopData();me=null;coachUnlocked=false;coachChecking=false;
   if(!u){if(!['signup','forgot'].includes(view.screen))view.screen='signin';render();hideLoader();return}
   if(!u.emailVerified){view.screen='verify';render();hideLoader();return}
   await enter(u);
@@ -644,9 +675,9 @@ async function enter(u){
     me={id:u.uid,...s.data()};
     syncName();
     if(first||me.role!==lastRole){
-      lastRole=me.role;startData();
-      view.screen=isCoach(me)?'coach':'training';view.tab='sessions';view.note=null;
-      first=false;render();window.scrollTo(0,0);
+      lastRole=me.role;first=false;
+      if(isCoach(me)&&!coachUnlocked){stopData();gateCoach(u);return}
+      openApp();
     }else refresh();
   },err=>{console.error(err);view.note=friendly(err);view.noteKind='err';signOut(auth)});
 }
@@ -1371,10 +1402,26 @@ function screenSignin(){
         <input type="email" id="si-email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(view.prefill)}" placeholder="you@example.com" required></div>
       <div class="field"><label class="lbl" for="si-pw">Password</label>
         <div class="pw"><input type="password" id="si-pw" autocomplete="current-password" required><button type="button" class="link" data-act="showpw" data-for="si-pw" aria-controls="si-pw">Show</button></div></div>
+      <label class="switch long"><input type="checkbox" id="si-coach"${view.siCoach?' checked':''}><span>I'm a coach</span></label>
+      <div class="field" id="si-code-f"${view.siCoach?'':' hidden'}><label class="lbl" for="si-code">Coach code</label>
+        <input type="text" id="si-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CM-XXXX-XXXX"></div>
       <p class="err" id="si-err" role="alert" hidden></p>
       <button class="btn wide" type="submit" id="si-go">Sign in</button>
       <p class="fine"><button type="button" class="link" data-act="go" data-s="forgot">Forgot your password?</button></p>
       <p class="fine">New to the academy? <button type="button" class="link" data-act="go" data-s="signup">Create an account</button></p>
+    </form>
+  </div></main>`;
+}
+function screenCoachCode(){
+  return `<main class="signin"><div class="signwrap">${badge}
+    <form class="signcard" id="coachcode" novalidate>
+      <div><h1>Coach code</h1><p class="muted">Coaches enter the coach code each time they sign in. This keeps the coach tools safe even if a password gets out.</p></div>
+      <p class="fine">Signed in as <b>${esc(me?.email||'')}</b></p>
+      <div class="field"><label class="lbl" for="cc-code">Coach code</label>
+        <input type="text" id="cc-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CM-XXXX-XXXX" required></div>
+      <p class="err" id="cc-err" role="alert"${view.codeErr?'':' hidden'}>${esc(view.codeErr||'')}</p>
+      <button class="btn wide" type="submit" id="cc-go">Continue</button>
+      <p class="fine">Wrong account? <button type="button" class="link" data-act="signout">Sign out</button></p>
     </form>
   </div></main>`;
 }
@@ -1445,6 +1492,12 @@ function restoreForm(k){
 function render(opts={}){
   const app=document.getElementById('app');
   if(view.screen==='boot'){app.innerHTML='';return}
+  if(me&&isCoach(me)&&!coachUnlocked){
+    const kept=opts.keep?keepForm():null;
+    app.innerHTML=coachChecking?screenLoading():screenCoachCode();
+    if(kept) restoreForm(kept);
+    return;
+  }
   if(!me&&!PUBLIC.includes(view.screen)) view.screen='signin';
   if(me&&PUBLIC.includes(view.screen)) view.screen=isCoach(me)?'coach':'training';
   if(me&&isCoach(me)&&['training','group','matches','inbox'].includes(view.screen)) view.screen='coach';
@@ -1566,6 +1619,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.id==='si-coach'){view.siCoach=t.checked;const f=document.getElementById('si-code-f');if(f)f.hidden=!t.checked;if(t.checked)document.getElementById('si-code')?.focus();return}
   if(t.name==='role'){const f=document.getElementById('su-code-f');if(f)f.hidden=t.value!=='coach';return}
   const a=t.dataset.act;if(!a)return;
   if(a==='add'&&t.value){const o=occ(t.dataset.key);if(o)coachAdd(o,+t.dataset.c,t.value);t.value='';return}
@@ -1594,16 +1648,18 @@ document.addEventListener('submit',async e=>{
   const showErr=(id,msg)=>{const el=document.getElementById(id);if(el){el.textContent=msg;el.hidden=false}};
   if(f.id==='signin'){
     const email=val('si-email').toLowerCase(), pw=document.getElementById('si-pw').value;
+    const asCoach=!!document.getElementById('si-coach')?.checked, code=asCoach?normCode(val('si-code')):'';
     if(!email||!pw) return showErr('si-err','Enter your email and your password.');
-    busy('si-go',true,'Signing in…');view.prefill=email;
+    if(asCoach&&!code) return showErr('si-err','Enter the coach code, or untick "I\'m a coach".');
+    busy('si-go',true,'Signing in…');view.prefill=email;pendingCode=code;
     try{await signInWithEmailAndPassword(auth,email,pw);view.note=null}
-    catch(x){busy('si-go',false,'Sign in');showErr('si-err',friendly(x))}
+    catch(x){pendingCode='';busy('si-go',false,'Sign in');showErr('si-err',friendly(x))}
     return;
   }
   if(f.id==='signup'){
     const name=val('su-name'), email=val('su-email').toLowerCase(), phone=val('su-phone'), pw=document.getElementById('su-pw').value;
     const wantsCoach=document.getElementById('su-r-coach').checked;
-    const code=wantsCoach?val('su-code').toUpperCase().replace(/\s/g,''):'';
+    const code=wantsCoach?normCode(val('su-code')):'';
     if(wantsCoach&&!code) return showErr('su-err','Enter the coach code from the academy, or choose Player.');
     if(!name) return showErr('su-err','Enter your full name.');
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return showErr('su-err','Enter a valid email address, like name@example.com.');
@@ -1614,6 +1670,7 @@ document.addEventListener('submit',async e=>{
       const cred=await createUserWithEmailAndPassword(auth,email,pw);
       await setDoc(doc(db,'users',cred.user.uid),{name,email,phone,role:'student',level:null,wantsCoach:false,createdAt:Date.now()});
       const coachOk=wantsCoach?await claimCoach(cred.user.uid,code):false;
+      if(coachOk) pendingCode=code;
       await sendEmailVerification(cred.user);
       view.screen='verify';render();window.scrollTo(0,0);
       if(wantsCoach) toast(coachOk?'Coach account created. Confirm your email to get started.':'That coach code wasn\'t accepted, so this is a player account. You can enter the code later under Account.');
@@ -1624,7 +1681,7 @@ document.addEventListener('submit',async e=>{
           const ref=doc(db,'users',cred.user.uid);
           const snap=await getDoc(ref).catch(()=>null);
           if(snap&&!snap.exists()) await setDoc(ref,{name,email,phone,role:'student',level:null,wantsCoach:false,createdAt:Date.now()}).catch(()=>{});
-          if(wantsCoach&&!(await claimCoach(cred.user.uid,code))) toast('That coach code wasn\'t accepted. You can enter it later under Account.');
+          if(wantsCoach){if(await claimCoach(cred.user.uid,code)) pendingCode=code; else toast('That coach code wasn\'t accepted. You can enter it later under Account.')}
           if(!cred.user.emailVerified){view.screen='verify';render();window.scrollTo(0,0)}
           toast('You already had an account with this email, so you\'re signed in.');
           return;
@@ -1646,12 +1703,20 @@ document.addEventListener('submit',async e=>{
     catch(x){busy('fp-go',false,'Send reset link');showErr('fp-err',friendly(x))}
     return;
   }
+  if(f.id==='coachcode'){
+    const code=normCode(val('cc-code'));
+    if(!code) return showErr('cc-err','Enter the coach code.');
+    busy('cc-go',true,'Checking…');
+    if(await tryUnlock(auth.currentUser,code)){view.codeErr=null;coachUnlocked=true;openApp()}
+    else{busy('cc-go',false,'Continue');showErr('cc-err','That coach code isn\'t right. Check it with the academy and try again.')}
+    return;
+  }
   if(f.id==='becomecoach'){
-    const code=val('bc-code').toUpperCase().replace(/\s/g,'');
+    const code=normCode(val('bc-code'));
     if(!code) return showErr('bc-err','Enter the coach code.');
-    busy('bc-go',true,'Checking…');
+    busy('bc-go',true,'Checking…');pendingCode=code;
     if(await claimCoach(me.id,code)){toast('You\'re now a coach. Opening the coach view…')}
-    else{busy('bc-go',false,'Become a coach');showErr('bc-err','That coach code isn\'t right. Check it with the academy and try again.')}
+    else{pendingCode='';busy('bc-go',false,'Become a coach');showErr('bc-err','That coach code isn\'t right. Check it with the academy and try again.')}
     return;
   }
   if(f.id==='profile'){

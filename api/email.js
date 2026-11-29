@@ -307,6 +307,8 @@ async function handler(req, res) {
     if (b.action === 'report') {
       const me = await d.db.collection('users').doc(who.uid).get();
       if (!me.exists || me.data().role !== 'coach' || who.email_verified !== true) return res.status(403).json({ error: 'Only coaches can get the report.' });
+      const ul = await d.db.collection('coachUnlock').doc(who.uid).get();
+      if (!ul.exists || Number(ul.data().authTime) !== Number(who.auth_time)) return res.status(403).json({ error: 'Enter the coach code first: sign out, then sign in again with the coach code.' });
       if (!d.mailer) return res.status(503).json({ error: "Gmail isn't connected yet: add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel, then redeploy." });
       const to = me.data().email || who.email;
       const period = monthSoFar(now);
